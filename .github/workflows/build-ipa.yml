@@ -1,0 +1,68 @@
+name: 云端编译 IPA（微阅文档）
+
+# 在 GitHub 云端 Mac 上编译出未签名的 IPA，下载后用爱思助手签名安装。
+# 不需要 Mac，不需要苹果开发者账号。公开仓库的 macOS runner 免费。
+
+on:
+  workflow_dispatch:   # 手动点 Run 触发
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+
+      - name: 选择可用的 Xcode（自动跳过空壳目录）
+        run: |
+          chosen=""
+          for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+            if [ -d "$app/Contents/Developer" ]; then chosen="$app/Contents/Developer"; break; fi
+          done
+          if [ -z "$chosen" ]; then
+            echo "未找到可用 Xcode，尝试默认"; chosen=$(xcode-select -p)
+          fi
+          sudo xcode-select -s "$chosen"
+          xcodebuild -version
+
+      - name: 校验 scheme 是否存在
+        working-directory: ios/WeiXinKitReader
+        run: xcodebuild -list -project WeiXinKitReader.xcodeproj
+
+      - name: 编译（Archive，不签名）
+        working-directory: ios/WeiXinKitReader
+        run: |
+          xcodebuild archive \
+            -project WeiXinKitReader.xcodeproj \
+            -scheme WeiXinKitReader \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/WeiXinKitReader.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            SKIP_INSTALL=NO
+
+      - name: 打包成 IPA（未签名）
+        working-directory: ios/WeiXinKitReader
+        run: |
+          set -e
+          APP=$(find build/WeiXinKitReader.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -1)
+          if [ -z "$APP" ]; then echo "找不到 .app 产物"; exit 1; fi
+          echo "APP=$APP"
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          cd build/ipa
+          zip -qry WeiXinKitReader_unsigned.ipa Payload
+          ls -lh WeiXinKitReader_unsigned.ipa
+
+      - name: 上传 IPA 作为可下载产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: WeiXinKitReader-unsigned-IPA
+          path: ios/WeiXinKitReader/build/ipa/WeiXinKitReader_unsigned.ipa
+          retention-days: 90

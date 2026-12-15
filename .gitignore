@@ -1,0 +1,22 @@
+# Gradle / Android 构建产物
+.gradle/
+build/
+app/build/
+*.apk
+local.properties
+gradle/wrapper/gradle-wrapper.jar
+
+# iOS 构建产物
+ios/WeiXinKitReader/build/
+*.xcarchive
+*.ipa
+DerivedData/
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 本机脚本生成的临时文件
+_temp/

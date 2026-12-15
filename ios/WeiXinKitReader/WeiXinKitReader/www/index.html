@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f5d8a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="轻阅">
+<meta name="format-detection" content="telephone=no">
+<title>轻阅 · 本地文档阅读器</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;margin:0;}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:#eef2f6;color:#243244;font-size:15px;line-height:1.6;display:flex;flex-direction:column;}
+header{background:#2f5d8a;color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 14px 12px;flex:0 0 auto;}
+.hd-row{display:flex;align-items:center;gap:10px;}
+.logo{font-size:18px;font-weight:600;letter-spacing:.5px;}
+.tag{font-size:11px;opacity:.85;border:1px solid rgba(255,255,255,.4);border-radius:20px;padding:1px 8px;}
+.spacer{flex:1;}
+.hd-btn{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff;
+  border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;}
+.hd-btn:active{background:rgba(255,255,255,.3);}
+.bar{display:flex;gap:8px;margin-top:12px;}
+.pick{background:#fff;color:#2f5d8a;border:none;border-radius:10px;padding:10px 14px;
+  font-size:14px;font-weight:600;cursor:pointer;flex:1;display:flex;align-items:center;justify-content:center;gap:6px;}
+.pick:active{background:#eaf1f8;}
+.hint{font-size:12px;opacity:.9;margin-top:8px;line-height:1.5;}
+main{flex:1;min-height:0;position:relative;overflow:hidden;}
+#stage{height:100%;overflow:auto;-webkit-overflow-scrolling:touch;background:#fff;}
+.welcome{padding:38px 24px;text-align:center;color:#5a6b80;}
+.welcome h2{color:#2f5d8a;font-size:20px;margin:0 0 10px;}
+.welcome p{font-size:14px;max-width:420px;margin:8px auto;}
+.fmt-grid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:24px;}
+.fmt{border:1px solid #d5e0ec;border-radius:12px;padding:14px 16px;width:120px;text-align:left;background:#f8fbfe;}
+.fmt b{display:block;color:#2f5d8a;font-size:15px;}
+.fmt span{font-size:12px;color:#7b8da3;}
+.toolbar{position:absolute;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);
+  border-top:1px solid #dce4ed;padding:8px 12px calc(env(safe-area-inset-bottom) + 8px);
+  display:none;gap:8px;align-items:center;z-index:5;}
+.toolbar.on{display:flex;}
+.toolbar button{background:#f0f5fa;border:1px solid #ccd9e6;border-radius:8px;color:#2f5d8a;
+  padding:7px 11px;font-size:13px;cursor:pointer;white-space:nowrap;}
+.toolbar button:active{background:#dce9f5;}
+.fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5a6b80;font-size:12px;}
+.pgbar{position:absolute;top:0;left:0;right:0;background:#f7fafc;border-bottom:1px solid #e2e9f1;
+  padding:8px 12px;display:none;align-items:center;gap:10px;z-index:5;}
+.pgbar.on{display:flex;}
+.pgbar input[type=range]{flex:1;}
+.pgbar span{font-size:13px;color:#40556d;white-space:nowrap;}
+canvas.pdfpage{display:block;margin:10px auto;box-shadow:0 1px 6px rgba(0,0,0,.12);}
+#htmlFrame{width:100%;height:100%;border:0;background:#fff;}
+.docx-body{max-width:820px;margin:0 auto;padding:26px 22px 60px;}
+.docx-body img{max-width:100%;height:auto;}
+.docx-body table{border-collapse:collapse;width:100%;}
+.docx-body td,.docx-body th{border:1px solid #bbb;padding:5px 8px;}
+.xlsx-wrap{padding:14px;}
+.xlsx-wrap table{border-collapse:collapse;font-size:13px;min-width:100%;}
+.xlsx-wrap td,.xlsx-wrap th{border:1px solid #c8d4e0;padding:5px 8px;white-space:nowrap;}
+.xlsx-wrap th{background:#eef4fa;}
+.err{padding:30px 20px;color:#a33;line-height:1.7;}
+.loading{padding:40px;text-align:center;color:#688;} 
+.toast{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);background:rgba(36,50,68,.9);
+  color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;z-index:9;display:none;max-width:86%;text-align:center;}
+.toast.on{display:block;}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd-row">
+    <div class="logo">轻阅</div>
+    <div class="tag">本地 · 免登录</div>
+    <div class="spacer"></div>
+    <button class="hd-btn" id="btnInstall" hidden>安装到桌面</button>
+    <button class="hd-btn" id="btnAbout">说明</button>
+  </div>
+  <div class="bar">
+    <button class="pick" id="btnPick">＋ 选择文件 &nbsp;(HTML / PDF / Word / Excel)</button>
+  </div>
+  <div class="hint">文件不上传、不联网，只在你的手机里打开。也可把文件分享到本应用。</div>
+  <input type="file" id="fileInput" accept=".html,.htm,.pdf,.docx,.xlsx,.xls,.txt" hidden>
+</header>
+
+<main>
+  <div id="stage">
+    <div class="welcome" id="welcome">
+      <h2>把文件放进来就能读</h2>
+      <p>点上面的按钮选文件；在微信里收到文件，先「用其他应用打开」选轻阅；或存到手机后再从本应用选择。</p>
+      <p style="color:#8494a8;font-size:13px;">无需注册，无需联网。数学讲义用本应用打开，公式显示完整。</p>
+      <div class="fmt-grid">
+        <div class="fmt"><b>HTML</b><span>公式完整显示</span></div>
+        <div class="fmt"><b>PDF</b><span>版式原样</span></div>
+        <div class="fmt"><b>Word</b><span>快速预览</span></div>
+        <div class="fmt"><b>Excel</b><span>表格预览</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pgbar" id="pgbar">
+    <span id="pgInfo">1 / 1</span>
+    <input type="range" id="pgRange" min="1" max="1" value="1">
+    <button class="hd-btn" id="pgPrev" style="background:#eef4fa;color:#2f5d8a;border:1px solid #ccd9e6;">上一页</button>
+    <button class="hd-btn" id="pgNext" style="background:#eef4fa;color:#2f5d8a;border:1px solid #ccd9e6;">下一页</button>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <span class="fname" id="fname"></span>
+    <button id="btnZoomOut">A−</button>
+    <button id="btnZoomIn">A＋</button>
+    <button id="btnSystem">系统打开</button>
+    <button id="btnClose">关闭</button>
+  </div>
+  <div class="toast" id="toast"></div>
+</main>
+
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/mammoth.browser.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script>
+(function(){
+  var stage=document.getElementById('stage');
+  var welcome=document.getElementById('welcome');
+  var fileInput=document.getElementById('fileInput');
+  var toolbar=document.getElementById('toolbar');
+  var pgbar=document.getElementById('pgbar');
+  var fnameEl=document.getElementById('fname');
+  var toastEl=document.getElementById('toast');
+  var iframe=null, curFile=null, curUrl=null, pdfDoc=null, pdfPage=1, zoom=1;
+
+  function toast(msg){toastEl.textContent=msg;toastEl.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(function(){toastEl.classList.remove('on');},2200);}
+  function reset(){
+    if(curUrl){try{URL.revokeObjectURL(curUrl);}catch(e){}curUrl=null;}
+    pdfDoc=null;iframe=null;
+    stage.innerHTML='';stage.scrollTop=0;
+    toolbar.classList.remove('on');pgbar.classList.remove('on');
+    welcome.style.display='';
+  }
+  function showStage(){welcome.style.display='none';toolbar.classList.add('on');}
+
+  // PDF worker：优先用同目录文件；若页面是 file:// 打开则改用主线程模式，避免 worker 路径失败
+  try{
+    if(location.protocol==='file:'){ pdfjsLib.GlobalWorkerOptions.workerSrc=''; }
+    else{ pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js'; }
+  }catch(e){}
+
+  function ext(name){var m=/\.([^.]+)$/.exec(name||'');return m?m[1].toLowerCase():'';}
+
+  document.getElementById('btnPick').onclick=function(){
+    if(window.Android&&window.Android.pickFile){window.Android.pickFile();}
+    else if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.appBridge){
+      window.webkit.messageHandlers.appBridge.postMessage('pickFile');
+    }
+    else{fileInput.click();}
+  };
+  fileInput.onchange=function(){if(fileInput.files&&fileInput.files[0])openFile(fileInput.files[0]);fileInput.value='';};
+
+  function openFile(file){
+    reset();showStage();
+    curFile=file;
+    fnameEl.textContent=file.name;
+    var e=ext(file.name);
+    var reader=new FileReader();
+    reader.onload=function(){
+      var buf=reader.result;
+      if(e==='html'||e==='htm'){renderHTML(buf);}
+      else if(e==='pdf'){renderPDF(buf);}
+      else if(e==='docx'){renderDOCX(buf);}
+      else if(e==='xlsx'||e==='xls'){renderXLSX(buf);}
+      else if(e==='txt'){var d=document.createElement('div');d.className='docx-body';d.textContent=buf;stage.appendChild(d);}
+      else{stage.innerHTML='<div class="err">暂不支持的文件类型：.'+e+'</div>';}
+    };
+    reader.onerror=function(){stage.innerHTML='<div class="err">文件读取失败。</div>';};
+    if(e==='html'||e==='htm'||e==='txt')reader.readAsText(file);
+    else reader.readAsArrayBuffer(file);
+  }
+
+  function renderHTML(text){
+    iframe=document.createElement('iframe');
+    iframe.id='htmlFrame';
+    iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups');
+    stage.innerHTML='';stage.appendChild(iframe);
+    iframe.srcdoc=text;
+    toast('已用内置内核打开 · 公式完整显示');
+  }
+
+  function renderPDF(buf){
+    stage.innerHTML='<div class="loading">正在打开 PDF…</div>';
+    pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise.then(function(doc){
+      pdfDoc=doc;stage.innerHTML='';
+      document.getElementById('pgRange').max=doc.numPages;
+      document.getElementById('pgInfo').textContent='1 / '+doc.numPages;
+      pgbar.classList.add('on');
+      pdfPage=1;drawPage();
+    }).catch(function(err){stage.innerHTML='<div class="err">PDF 打开失败：'+err.message+'</div>';});
+  }
+
+  function drawPage(){
+    if(!pdfDoc)return;
+    pdfDoc.getPage(pdfPage).then(function(page){
+      var vp=page.getViewport({scale:1});
+      var avail=stage.clientWidth-24;
+      var baseScale=Math.min(2,avail/vp.width);
+      var viewport=page.getViewport({scale:baseScale*zoom});
+      var canvas=document.createElement('canvas');canvas.className='pdfpage';
+      var ctx=canvas.getContext('2d');
+      canvas.height=viewport.height;canvas.width=viewport.width;
+      stage.innerHTML='';stage.appendChild(canvas);
+      page.render({canvasContext:ctx,viewport:viewport});
+      document.getElementById('pgInfo').textContent=pdfPage+' / '+pdfDoc.numPages;
+      document.getElementById('pgRange').value=pdfPage;
+      stage.scrollTop=0;
+    });
+  }
+  document.getElementById('pgRange').oninput=function(){pdfPage=+this.value;drawPage();};
+  document.getElementById('pgPrev').onclick=function(){if(pdfDoc&&pdfPage>1){pdfPage--;drawPage();}};
+  document.getElementById('pgNext').onclick=function(){if(pdfDoc&&pdfPage<pdfDoc.numPages){pdfPage++;drawPage();}};
+  document.getElementById('btnZoomIn').onclick=function(){
+    if(pdfDoc){zoom=Math.min(3,zoom+0.2);drawPage();}
+    else if(iframe){iframe.style.zoom=(parseFloat(iframe.style.zoom)||1)+0.1;}
+    else{stage.style.fontSize=(parseFloat(getComputedStyle(stage).fontSize)||15)+2+'px';}
+  };
+  document.getElementById('btnZoomOut').onclick=function(){
+    if(pdfDoc){zoom=Math.max(0.6,zoom-0.2);drawPage();}
+    else if(iframe){iframe.style.zoom=Math.max(0.6,(parseFloat(iframe.style.zoom)||1)-0.1);}
+    else{stage.style.fontSize=Math.max(11,(parseFloat(getComputedStyle(stage).fontSize)||15)-2)+'px';}
+  };
+
+  function renderDOCX(buf){
+    stage.innerHTML='<div class="loading">正在转换 Word…</div>';
+    mammoth.convertToHtml({arrayBuffer:buf}).then(function(res){
+      var d=document.createElement('div');d.className='docx-body';d.innerHTML=res.value;
+      stage.innerHTML='';stage.appendChild(d);
+      toast('Word 已转为网页预览 · 需原样排版请用「系统打开」');
+    }).catch(function(err){stage.innerHTML='<div class="err">Word 打开失败：'+err.message+'</div>';});
+  }
+
+  function renderXLSX(buf){
+    stage.innerHTML='<div class="loading">正在打开表格…</div>';
+    try{
+      var wb=XLSX.read(new Uint8Array(buf),{type:'array'});
+      var d=document.createElement('div');d.className='xlsx-wrap';
+      wb.SheetNames.forEach(function(name){
+        var t=document.createElement('div');
+        var h=document.createElement('h3');h.textContent=name;h.style.fontSize='14px';h.style.color='#2f5d8a';
+        h.style.margin='12px 0 6px';
+        t.appendChild(h);
+        t.innerHTML+=XLSX.utils.sheet_to_html(wb.Sheets[name],{id:'sheet-'+name});
+        d.appendChild(t);
+      });
+      stage.innerHTML='';stage.appendChild(d);
+      toast('表格预览 · 复杂图表请用「系统打开」');
+    }catch(err){stage.innerHTML='<div class="err">表格打开失败：'+err.message+'</div>';}
+  }
+
+  document.getElementById('btnSystem').onclick=function(){
+    if(window.Android&&window.Android.openWithSystem){window.Android.openWithSystem();}
+    else{toast('请在系统浏览器中使用');}
+  };
+  document.getElementById('btnClose').onclick=function(){reset();fileInput.value='';};
+
+  document.getElementById('btnAbout').onclick=function(){
+    alert('轻阅 · 本地文档阅读器\n\n· 完全本地运行，无需登录注册，不联网上传\n· HTML 用内置内核打开，数学公式完整显示\n· PDF 原样渲染，可翻页缩放\n· Word / Excel 为快速预览；需要原样排版请用「系统打开」\n· 支持把文件分享到本应用（安卓）');
+  };
+
+  // 添加到主屏幕
+  var deferredPrompt=null;
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredPrompt=e;document.getElementById('btnInstall').hidden=true;});
+  document.getElementById('btnInstall').onclick=function(){
+    if(!deferredPrompt){toast('请用浏览器菜单中的「添加到主屏幕」');return;}
+    deferredPrompt.prompt();deferredPrompt=null;document.getElementById('btnInstall').hidden=true;
+  };
+
+  // 原生层调用：把分享/导入的文件交给阅读器打开
+  window.openFromNative=function(name,base64,mime){
+    try{
+      var bin=atob(base64),arr=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+      openFile(new File([arr],name,{type:mime||''}));
+    }catch(e){toast('文件读取失败');}
+  };
+  // 原生层调用：请求选择文件
+  window.requestPick=function(){document.getElementById('btnPick').click();};
+
+  // 测试钩子：?test=_testdata/xxx 自动加载（交付版可保留，不影响正常使用）
+  var testParam=new URLSearchParams(location.search).get('test');
+  if(testParam){
+    fetch(testParam).then(function(r){return r.arrayBuffer().then(function(buf){
+      var nm=testParam.split('/').pop();
+      openFile(new File([buf],nm));
+    });});
+  }
+
+})();
+</script>
+</body>
+</html>
