@@ -1,4 +1,0 @@
-name: DIAG
-on: workflow_dispatch
-jobs:/n  diag:/n    runs-on: ubuntu-latest
-    steps:/n      - run: echo DIAG_OK_$(date)
