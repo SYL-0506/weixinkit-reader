@@ -8,6 +8,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write   # 允许把编译好的 IPA 发布为 Release
+
 jobs:
   build:
     runs-on: macos-14
@@ -66,3 +69,13 @@ jobs:
           name: WeiXinKitReader-unsigned-IPA
           path: ios/WeiXinKitReader/build/ipa/WeiXinKitReader_unsigned.ipa
           retention-days: 90
+
+      - name: 发布为 Release（生成一个免登录可下载的 IPA 直链）
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: 微阅文档 IPA v1.0.${{ github.run_number }}
+          body: 下载下面的 WeiXinKitReader_unsigned.ipa，用爱思助手签名后装到 iPhone。
+          files: ios/WeiXinKitReader/build/ipa/WeiXinKitReader_unsigned.ipa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
