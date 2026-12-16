@@ -97,9 +97,10 @@ class ReaderViewController: UIViewController, WKScriptMessageHandler, UIDocument
 
     // MARK: - App 内「选择文件」按钮
     @objc func pickFile() {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [
-            UTType.html, UTType.pdf, UTType.spreadsheet, UTType.word, UTType.plainText
-        ], asCopy: true)
+        var types: [UTType] = [UTType.html, UTType.pdf, UTType.spreadsheet, UTType.plainText]
+        if let doc = UTType(filenameExtension: "docx") { types.append(doc) }
+        if let docOld = UTType(filenameExtension: "doc") { types.append(docOld) }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
         picker.delegate = self
         picker.allowsMultipleSelection = false
         present(picker, animated: true)
