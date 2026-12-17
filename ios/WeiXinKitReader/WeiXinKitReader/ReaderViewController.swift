@@ -6,6 +6,11 @@ import UniformTypeIdentifiers
  * 微阅文档 · iOS 主界面
  * WKWebView 承载内置渲染内核：HTML 保留 JS 动态效果与 MathML 公式；
  * PDF / Excel 交给页面内的 pdf.js / SheetJS 渲染。文件全程本地处理，不联网、不登录。
+ *
+ * 兼容说明（iOS 26+）：
+ * - 不再使用 allowUniversalAccessFromFileURLs / allowFileAccessFromFileURLs 私有 KVC。
+ *   新版本 WebKit 已移除这些内部键，setValue(forKey:) 会抛 NSUnknownKeyException 导致启动崩溃。
+ *   本地资源读取统一由 loadFileURL(_:allowingReadAccessTo:) 授权，属公开 API。
  */
 class ReaderViewController: UIViewController, WKScriptMessageHandler, UIDocumentPickerDelegate {
 
@@ -23,24 +28,39 @@ class ReaderViewController: UIViewController, WKScriptMessageHandler, UIDocument
         let content = WKUserContentController()
         content.add(self, name: "appBridge")
         config.userContentController = content
-        config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
-        config.setValue(true, forKey: "allowUniversalAccessFromFileURLs")
+        // 注意：这里刻意不设置任何私有 KVC 偏好，避免新 iOS 启动崩溃。
 
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
         view.addSubview(webView)
 
-        if let path = Bundle.main.path(forResource: "index", ofType: "html", inDirectory: "www") {
-            let url = URL(fileURLWithPath: path)
-            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-        }
-
-        NotificationCenter.default.addObserver(self, selector: #selector(themeChanged),
-                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+        loadMainPage()
     }
 
-    @objc private func themeChanged() {}
+    private func loadMainPage() {
+        // 资源可能在 www/ 子目录，也可能被 Xcode 拷到 bundle 根目录，两处都找
+        var htmlURL: URL?
+        if let p = Bundle.main.path(forResource: "index", ofType: "html", inDirectory: "www") {
+            htmlURL = URL(fileURLWithPath: p)
+        } else if let p = Bundle.main.path(forResource: "index", ofType: "html") {
+            htmlURL = URL(fileURLWithPath: p)
+        }
+        if let url = htmlURL {
+            webView.loadFileURL(url, allowingReadAccessTo: Bundle.main.bundleURL)
+        } else {
+            // 兜底：找不到内核页面也要显示可见提示，绝不留黑屏
+            let fallback = """
+            <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>body{font-family:-apple-system,"PingFang SC",sans-serif;background:#eef2f6;color:#243244;
+            margin:0;padding:32px;line-height:1.7}h1{font-size:20px}code{background:#dde5ee;padding:2px 6px;border-radius:4px}</style>
+            </head><body><h1>微阅文档</h1><p>内置页面未能加载（资源缺失）。</p>
+            <p>请重新安装本 App；若仍提示，请把这句话告诉开发者。</p></body></html>
+            """
+            webView.loadHTMLString(fallback, baseURL: nil)
+        }
+    }
 
     // MARK: - 接收微信「用其他应用打开」传入的文件
     func openIncomingFile(url: URL) {
@@ -133,5 +153,14 @@ extension ReaderViewController: WKNavigationDelegate {
             pendingURL = nil
             openIncomingFile(url: f)
         }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        print("webview fail: \(error)")
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // 渲染进程被系统回收时重新加载，避免停留在黑屏
+        webView.reload()
     }
 }
